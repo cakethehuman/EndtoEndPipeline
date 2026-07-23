@@ -91,14 +91,19 @@ def save_articles(df: pd.DataFrame) -> int:
 
 def get_articles(
     source: Optional[str] = None,
+    title : Optional[str] = None,
     limit: int = 20,
 ) -> List[Dict]:
-    query = f"SELECT * FROM {TABLE_NAME}"
+    query = f"SELECT * FROM {TABLE_NAME} WHERE 1=1"
     params: dict = {}
 
     if source:
-        query += " WHERE source = :source"
+        query += " AND source = :source"
         params["source"] = source.lower()
+    
+    if title:
+        query += " AND title ILIKE :title"
+        params["title"] = f"%{title.lower()}%"
 
     query += " ORDER BY published_at DESC NULLS LAST LIMIT :limit"
     params["limit"] = limit
@@ -124,9 +129,9 @@ def count_articles() -> int:
     """Hitung total articles di database."""
     with engine.connect() as conn:
         result = conn.execute(
-            text(f"SELECT COUNT(*) FROM {TABLE_NAME}")
-        )
+            text(f"SELECT source, COUNT(source) FROM {TABLE_NAME} GROUP BY source")
+        ).mappings().all()
         
-        return result.scalar()
+        return result
         # Mini Project = Tambahkan query untuk panggilan API
         # Get total jumlah article

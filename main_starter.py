@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Header, Query, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Annotated
 from datetime import datetime, timedelta, timezone
 from db import get_articles, get_article_by_id, count_articles
 import hmac
@@ -53,6 +53,12 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+    
+    
+class ArticleParam(BaseModel):
+    source: Optional[str] = Query(None, description="Filter by source")
+    title : Optional[str] = Query(None, min_length=1 , description="Filter by title")
+    limit: int = Query(20, le=100, description="Max 100 articles")
 
 # Metode Security Access token (client-id, client secret)
 def create_access_token(client_id: str) -> str:
@@ -119,13 +125,10 @@ def login_for_token(req: TokenRequest):
     
 # Protected Endpoint
 @app.get("/articles", response_model=List[Article], tags=["Articles"])
-def list_articles(
-    source: Optional[str] = Query(None, description="Filter by source"),
-    limit: int = Query(20, le=100, description="Max 100 articles"),
-    auth=Depends(get_current_client),
+def list_articles( params : Annotated[ArticleParam, Depends()],
+    auth=Depends(get_current_client)
 ):
-    return get_articles(source=source, limit=limit)
-
+    return get_articles(source=params.source,title=params.title ,limit=params.limit)
 
 @app.get("/articles/{article_id}", response_model=Article, tags=["Articles"])
 def get_article(
@@ -135,5 +138,25 @@ def get_article(
     article = get_article_by_id(article_id)
     if not article:
         raise HTTPException(status_code=400, detail="Article not found")
+    
+@app.get("/count/articles", tags=["Articles"])
+def get_article(
+    auth=Depends(get_current_client),
+):
+    article = count_articles()
+    if not article:
+        raise HTTPException(status_code=400, detail="No count")
+    
+    output = {}
+    sum = 0
+    for val in article:
+        sum += val['count']
+    output['Jumlah_artikel'] = sum
+    
+    for val in article:
+        output[f"Jumlah_{val['source']}"] = val['count']
+    
+    output['Jumlah_artikel'] = sum
+    return output
 # 1. buat endpoint articles menerima query parameter dengan description 1. source, 2. title, 3.limit ( coba 1 1 dan combinasi)
 # 2. buat endpoint untuk mendapatkan total article (optional : tambahkan jumlah article per source)
